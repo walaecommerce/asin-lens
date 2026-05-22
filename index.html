@@ -1,0 +1,1634 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Child ASIN Performance Analyser</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.0/papaparse.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Syne:wght@400;600;700;800&family=DM+Sans:wght@300;400;500&display=swap');
+ 
+  :root {
+    --bg: #0d0f14;
+    --surface: #13161e;
+    --surface2: #1a1e28;
+    --surface3: #21263300;
+    --border: rgba(255,255,255,0.07);
+    --border2: rgba(255,255,255,0.12);
+    --text: #e8eaf0;
+    --text2: #8b90a0;
+    --text3: #555b6e;
+    --accent: #6ee7b7;
+    --accent2: #3b82f6;
+    --yellow: #fbbf24;
+    --red: #f87171;
+    --green: #6ee7b7;
+    --blue: #93c5fd;
+    --q-sd: #10b981;
+    --q-fe: #f59e0b;
+    --q-rp: #3b82f6;
+    --q-dp: #ef4444;
+    --q-sd-bg: rgba(16,185,129,0.08);
+    --q-fe-bg: rgba(245,158,11,0.08);
+    --q-rp-bg: rgba(59,130,246,0.08);
+    --q-dp-bg: rgba(239,68,68,0.08);
+    --radius: 10px;
+    --radius-lg: 16px;
+  }
+ 
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+ 
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+ 
+  /* ── LAYOUT ── */
+  .app { display: flex; flex-direction: column; min-height: 100vh; }
+ 
+  header {
+    padding: 20px 32px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    background: var(--surface);
+    position: sticky; top: 0; z-index: 100;
+  }
+  .logo {
+    font-family: 'Syne', sans-serif;
+    font-weight: 800;
+    font-size: 18px;
+    letter-spacing: -0.5px;
+    color: var(--accent);
+  }
+  .logo span { color: var(--text2); font-weight: 400; }
+  .header-right { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+  .brand-chip {
+    background: var(--surface2);
+    border: 1px solid var(--border2);
+    border-radius: 20px;
+    padding: 4px 12px;
+    font-family: 'DM Mono', monospace;
+    font-size: 12px;
+    color: var(--accent);
+    cursor: pointer;
+    transition: all .2s;
+  }
+  .brand-chip:hover { border-color: var(--accent); }
+  .brand-chip.active { background: rgba(110,231,183,0.12); border-color: var(--accent); }
+ 
+  main { flex: 1; padding: 28px 32px; max-width: 1400px; width: 100%; margin: 0 auto; }
+ 
+  /* ── SETUP SCREEN ── */
+  #setup-screen { animation: fadeUp .4s ease; }
+  #analysis-screen { display: none; animation: fadeUp .3s ease; }
+ 
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(12px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+ 
+  .section-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--text3);
+    margin-bottom: 14px;
+  }
+ 
+  .setup-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 28px; }
+ 
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-lg);
+    padding: 20px 24px;
+  }
+  .card-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 15px;
+    font-weight: 700;
+    margin-bottom: 16px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex-shrink: 0; }
+  .dot.yellow { background: var(--yellow); }
+  .dot.blue { background: var(--blue); }
+  .dot.red { background: var(--red); }
+ 
+  input[type=text], input[type=number] {
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 9px 13px;
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 13px;
+    width: 100%;
+    outline: none;
+    transition: border-color .2s;
+  }
+  input:focus { border-color: var(--accent); }
+ 
+  /* File upload zones */
+  .periods-list { display: flex; flex-direction: column; gap: 10px; }
+  .period-row {
+    display: grid;
+    grid-template-columns: 140px 1fr 36px;
+    gap: 8px;
+    align-items: center;
+  }
+  .upload-zone {
+    border: 1px dashed var(--border2);
+    border-radius: var(--radius);
+    padding: 10px 14px;
+    text-align: center;
+    cursor: pointer;
+    transition: all .2s;
+    font-size: 12px;
+    color: var(--text3);
+    position: relative;
+    overflow: hidden;
+  }
+  .upload-zone:hover, .upload-zone.dragover { border-color: var(--accent); color: var(--accent); background: rgba(110,231,183,0.04); }
+  .upload-zone.loaded { border-color: var(--q-sd); color: var(--q-sd); background: rgba(16,185,129,0.05); border-style: solid; }
+  .upload-zone input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+  .remove-btn {
+    background: none; border: 1px solid var(--border);
+    border-radius: 6px; color: var(--text3);
+    width: 32px; height: 32px; cursor: pointer;
+    font-size: 16px; transition: all .2s;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .remove-btn:hover { border-color: var(--red); color: var(--red); }
+ 
+  .add-period-btn {
+    background: none; border: 1px dashed var(--border2);
+    border-radius: var(--radius); padding: 8px;
+    color: var(--text3); cursor: pointer; font-size: 13px;
+    width: 100%; transition: all .2s; font-family: 'DM Sans', sans-serif;
+  }
+  .add-period-btn:hover { border-color: var(--accent); color: var(--accent); }
+ 
+  .btn-primary {
+    background: var(--accent);
+    color: #0d1f16;
+    border: none;
+    border-radius: var(--radius);
+    padding: 11px 28px;
+    font-family: 'Syne', sans-serif;
+    font-size: 14px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all .2s;
+    letter-spacing: 0.3px;
+  }
+  .btn-primary:hover { background: #4ade80; transform: translateY(-1px); }
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+ 
+  .btn-ghost {
+    background: none; border: 1px solid var(--border2);
+    border-radius: var(--radius); padding: 9px 20px;
+    color: var(--text2); font-size: 13px; cursor: pointer;
+    transition: all .2s; font-family: 'DM Sans', sans-serif;
+  }
+  .btn-ghost:hover { border-color: var(--text2); color: var(--text); }
+ 
+  /* ── ANALYSIS SCREEN ── */
+  .analysis-header {
+    display: flex; align-items: center; gap: 16px;
+    margin-bottom: 24px; flex-wrap: wrap;
+  }
+  .analysis-title {
+    font-family: 'Syne', sans-serif;
+    font-size: 22px; font-weight: 800; letter-spacing: -0.5px;
+  }
+  .analysis-subtitle { color: var(--text2); font-size: 13px; }
+  .period-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+  .period-tag {
+    background: var(--surface2); border: 1px solid var(--border2);
+    border-radius: 20px; padding: 3px 10px;
+    font-family: 'DM Mono', monospace; font-size: 11px; color: var(--text2);
+  }
+ 
+  /* KPI row */
+  .kpi-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 12px; margin-bottom: 24px; }
+  .kpi-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-lg); padding: 16px 18px;
+  }
+  .kpi-label { font-size: 11px; color: var(--text3); text-transform: uppercase; letter-spacing: 1px; margin-bottom: 6px; }
+  .kpi-val { font-family: 'Syne', sans-serif; font-size: 24px; font-weight: 700; }
+  .kpi-sub { font-size: 11px; color: var(--text3); margin-top: 4px; }
+ 
+  /* Filters */
+  .filter-bar { display: flex; gap: 8px; margin-bottom: 20px; flex-wrap: wrap; align-items: center; }
+  .filter-btn {
+    padding: 5px 14px; border-radius: 20px;
+    border: 1px solid var(--border); background: none;
+    color: var(--text2); font-size: 12px; cursor: pointer;
+    transition: all .2s; font-family: 'DM Sans', sans-serif;
+  }
+  .filter-btn:hover { border-color: var(--text2); color: var(--text); }
+  .filter-btn.active { font-weight: 500; }
+  .filter-btn[data-q="all"].active { border-color: var(--accent); color: var(--accent); background: rgba(110,231,183,0.08); }
+  .filter-btn[data-q="Scale & Defend (Hero ASIN)"].active { border-color: var(--q-sd); color: var(--q-sd); background: var(--q-sd-bg); }
+  .filter-btn[data-q="Fix Execution (Under-optimized)"].active { border-color: var(--q-fe); color: var(--q-fe); background: var(--q-fe-bg); }
+  .filter-btn[data-q="Reposition (Structural Weakness)"].active { border-color: var(--q-rp); color: var(--q-rp); background: var(--q-rp-bg); }
+  .filter-btn[data-q="Deprioritize (Deadweight)"].active { border-color: var(--q-dp); color: var(--q-dp); background: var(--q-dp-bg); }
+  .filter-btn[data-q="High Impact"].active { border-color: var(--accent); color: var(--accent); background: rgba(110,231,183,0.08); }
+  .filter-btn[data-q="Low Impact"].active { border-color: var(--yellow); color: var(--yellow); background: rgba(251,191,36,0.08); }
+ 
+  /* Main grid */
+  .main-grid { display: grid; grid-template-columns: 1fr 380px; gap: 20px; align-items: start; }
+ 
+  /* Chart */
+  .chart-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--radius-lg); padding: 20px;
+    position: relative;
+  }
+  .chart-card h3 {
+    font-family: 'Syne', sans-serif; font-size: 14px; font-weight: 700;
+    margin-bottom: 16px; color: var(--text2); letter-spacing: 0.3px;
+  }
+  #chartWrap { position: relative; height: 480px; }
+ 
+  /* Quadrant legend */
+  .q-legend { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 14px; }
+  .q-leg-item {
+    display: flex; align-items: center; gap: 7px;
+    font-size: 11px; color: var(--text2);
+    padding: 5px 9px; border-radius: 7px;
+    border: 1px solid transparent;
+  }
+  .q-leg-dot { width: 9px; height: 9px; border-radius: 50%; flex-shrink: 0; }
+ 
+  /* Sidebar */
+  .sidebar { display: flex; flex-direction: column; gap: 14px; }
+ 
+  /* Scenario dist */
+  .scenario-bars { display: flex; flex-direction: column; gap: 8px; }
+  .sc-row { display: flex; align-items: center; gap: 10px; }
+  .sc-label { font-size: 12px; color: var(--text2); width: 160px; flex-shrink: 0; }
+  .sc-bar-wrap { flex: 1; background: var(--surface2); border-radius: 4px; height: 8px; overflow: hidden; }
+  .sc-bar { height: 100%; border-radius: 4px; transition: width .6s ease; }
+  .sc-count { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--text3); width: 30px; text-align: right; flex-shrink: 0; }
+ 
+  /* ASIN table */
+  .table-wrap { overflow-x: auto; margin-top: 20px; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th {
+    text-align: left; padding: 9px 12px;
+    border-bottom: 1px solid var(--border2);
+    color: var(--text3); font-family: 'DM Mono', monospace;
+    font-size: 11px; font-weight: 500; letter-spacing: 0.5px;
+    white-space: nowrap; cursor: pointer; user-select: none;
+    background: var(--surface);
+    position: sticky; top: 0;
+  }
+  th:hover { color: var(--text); }
+  td {
+    padding: 8px 12px; border-bottom: 1px solid var(--border);
+    vertical-align: middle; white-space: nowrap;
+  }
+  tr:hover td { background: var(--surface2); }
+  .asin-code { font-family: 'DM Mono', monospace; font-size: 11px; color: var(--accent); }
+  .q-badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 8px; border-radius: 6px; font-size: 11px; font-weight: 500;
+  }
+  .q-badge.sd { background: var(--q-sd-bg); color: var(--q-sd); }
+  .q-badge.fe { background: var(--q-fe-bg); color: var(--q-fe); }
+  .q-badge.rp { background: var(--q-rp-bg); color: var(--q-rp); }
+  .q-badge.dp { background: var(--q-dp-bg); color: var(--q-dp); }
+  .sc-badge {
+    display: inline-block; padding: 2px 7px; border-radius: 5px;
+    font-size: 10px; font-weight: 500;
+  }
+  .sc-a   { background: rgba(251,191,36,0.15); color: var(--yellow); }
+  .sc-b   { background: rgba(147,197,253,0.15); color: var(--blue); }
+  .sc-c   { background: rgba(110,231,183,0.15); color: var(--green); }
+  .sc-mp  { background: rgba(239,68,68,0.18);  color: var(--red); }
+  .sc-asp { background: rgba(192,132,252,0.18); color: #c084fc; }
+  .sc-hg  { background: rgba(74,222,128,0.15);  color: #4ade80; }
+  .sc-ss  { background: rgba(139,144,160,0.12); color: var(--text3); }
+  .sc-cdg { background: rgba(125,211,252,0.15); color: #7dd3fc; }
+  .sc-cvg { background: rgba(34,211,238,0.15);  color: #22d3ee; }
+  .sc-vol { background: rgba(250,204,21,0.15);  color: #facc15; }
+  .sc-crl { background: rgba(251,113,133,0.18); color: #fb7185; }
+  .sc-tlo { background: rgba(244,114,182,0.15); color: #f472b6; }
+  .sc-cmp { background: rgba(165,180,252,0.15); color: #a5b4fc; }
+  .sc-sdc { background: rgba(252,165,165,0.15); color: #fca5a5; }
+  .sc-cvo { background: rgba(196,181,253,0.15); color: #c4b5fd; }
+  .sc-m   { background: rgba(148,163,184,0.18); color: #94a3b8; }
+  .sc-i   { background: rgba(139,144,160,0.08); color: var(--text3); }
+  /* Magnitude band badges */
+  .band-badge { display:inline-block; padding:2px 7px; border-radius:5px; font-size:10px; font-weight:500; }
+  .band-critical    { background: rgba(239,68,68,0.18);  color: var(--red); }
+  .band-concerning  { background: rgba(251,191,36,0.18); color: var(--yellow); }
+  .band-trivial     { background: rgba(110,231,183,0.12); color: var(--green); }
+  .band-na          { background: rgba(139,144,160,0.08); color: var(--text3); }
+  .pct-up { color: var(--green); }
+  .pct-dn { color: var(--red); }
+  .pct-flat { color: var(--text3); }
+  .tier-hi { color: var(--green); font-size: 11px; font-weight: 500; }
+  .tier-lo { color: var(--yellow); font-size: 11px; }
+ 
+  /* Tooltip */
+  #tooltip {
+    position: fixed; background: var(--surface);
+    border: 1px solid var(--border2);
+    border-radius: var(--radius-lg); padding: 14px 16px;
+    font-size: 12px; pointer-events: none;
+    display: none; z-index: 999; max-width: 280px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.4);
+  }
+  .tt-asin { font-family: 'DM Mono', monospace; font-size: 13px; color: var(--accent); margin-bottom: 8px; }
+  .tt-row { display: flex; justify-content: space-between; gap: 20px; margin-bottom: 4px; color: var(--text2); }
+  .tt-row span:last-child { color: var(--text); font-weight: 500; }
+  .tt-div { border-top: 1px solid var(--border); margin: 8px 0; }
+  .tt-sc { font-size: 11px; color: var(--text2); margin-top: 3px; }
+ 
+  /* Empty / error states */
+  .empty-state {
+    text-align: center; padding: 60px 20px;
+    color: var(--text3); font-size: 13px;
+  }
+  .empty-state .big { font-size: 40px; margin-bottom: 12px; }
+ 
+  /* Error banner */
+  .error-banner {
+    background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3);
+    border-radius: var(--radius); padding: 10px 16px;
+    color: var(--red); font-size: 13px; margin-bottom: 16px;
+  }
+ 
+  /* Tab row */
+  .tab-row { display: flex; gap: 4px; margin-bottom: 20px; border-bottom: 1px solid var(--border); padding-bottom: 0; }
+  .tab {
+    padding: 9px 18px; cursor: pointer; font-size: 13px;
+    color: var(--text3); border-bottom: 2px solid transparent;
+    margin-bottom: -1px; transition: all .15s; font-family: 'DM Sans', sans-serif;
+  }
+  .tab:hover { color: var(--text2); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); font-weight: 500; }
+ 
+  .tab-content { display: none; }
+  .tab-content.active { display: block; animation: fadeUp .25s ease; }
+ 
+  /* Comparison chips */
+  .comp-chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 20px; }
+  .comp-chip {
+    padding: 5px 13px; border-radius: 20px;
+    border: 1px solid var(--border2); background: none;
+    color: var(--text2); font-size: 12px; cursor: pointer;
+    transition: all .15s; font-family: 'DM Mono', monospace;
+  }
+  .comp-chip.active { border-color: var(--accent); color: var(--accent); background: rgba(110,231,183,0.08); }
+ 
+  /* Responsive */
+  @media (max-width: 1024px) {
+    .main-grid { grid-template-columns: 1fr; }
+    .kpi-row { grid-template-columns: repeat(3,1fr); }
+    .setup-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    main { padding: 16px; }
+    header { padding: 14px 16px; }
+    .kpi-row { grid-template-columns: repeat(2,1fr); }
+  }
+ 
+  .sort-arrow { display: inline-block; margin-left: 4px; opacity: 0.4; }
+  .sort-arrow.asc::after { content: ' ↑'; }
+  .sort-arrow.desc::after { content: ' ↓'; }
+  .sort-arrow.active { opacity: 1; }
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <div class="logo">ASIN<span>LENS</span></div>
+  <div id="brandChips" style="display:flex;gap:8px;align-items:center;"></div>
+  <div class="header-right">
+    <button class="btn-ghost" id="addBrandBtn" onclick="showSetup()" style="font-size:12px;padding:6px 14px;">+ New Brand</button>
+  </div>
+</header>
+ 
+<main>
+  <!-- ═══════════════ SETUP SCREEN ═══════════════ -->
+  <div id="setup-screen">
+    <div style="margin-bottom:24px;">
+      <div style="font-family:'Syne',sans-serif;font-size:28px;font-weight:800;letter-spacing:-1px;margin-bottom:6px;">
+        Child ASIN Performance Analyser
+      </div>
+      <div style="color:var(--text2);font-size:14px;">Upload your Amazon Detail Page Sales & Traffic reports. Define each period, then run the analysis.</div>
+    </div>
+ 
+    <div class="setup-grid">
+      <!-- Brand config -->
+      <div class="card">
+        <div class="card-title"><div class="dot"></div> Brand Setup</div>
+        <div style="margin-bottom:12px;">
+          <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:6px;">Brand / Account Name</label>
+          <input type="text" id="brandName" placeholder="e.g. Savage Tacticians" />
+        </div>
+        <div>
+          <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:6px;">Evaluation Label (optional)</label>
+          <input type="text" id="evalLabel" placeholder="e.g. Q1 2026 Review" />
+        </div>
+      </div>
+ 
+      <!-- Magnitude bands + Pareto cap -->
+      <div class="card">
+        <div class="card-title"><div class="dot yellow"></div> Magnitude Bands &amp; Pareto Cut</div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div>
+            <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:6px;">Trivial cutoff |Δ| &lt; (%)</label>
+            <input type="number" id="trivialPct" value="5" min="1" max="20" step="0.5" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:6px;">Concerning cutoff |Δ| ≤ (%)</label>
+            <input type="number" id="concerningPct" value="15" min="5" max="50" step="0.5" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:6px;">Pareto target (cum rev %)</label>
+            <input type="number" id="paretoPct" value="80" min="50" max="100" step="1" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:6px;">High Impact cap (max ASINs)</label>
+            <input type="number" id="paretoCap" value="41" min="5" max="500" step="1" />
+          </div>
+          <div>
+            <label style="font-size:12px;color:var(--text2);display:block;margin-bottom:6px;">Min sessions (median noise filter)</label>
+            <input type="number" id="minSessions" value="10" min="1" max="500" />
+          </div>
+        </div>
+        <div style="margin-top:12px;font-size:12px;color:var(--text3);line-height:1.7;">
+          Bands: Trivial &lt; 5%, Concerning 5–15%, Critical &gt; 15%.<br>
+          Sales Upside = period revenue × worst-band midpoint (2.5% / 10% / 22.5%).<br>
+          Pareto stops at target cum revenue OR cap, whichever fires first.
+        </div>
+      </div>
+    </div>
+ 
+    <!-- Period uploads -->
+    <div class="card" style="margin-bottom:24px;">
+      <div class="card-title"><div class="dot blue"></div> Upload Periods</div>
+      <div style="font-size:12px;color:var(--text3);margin-bottom:14px;">
+        Add each time period you want to compare (e.g. January, February, March, or Last 90 Days, Q1 2026). Name them clearly — they'll appear as labels throughout the analysis.
+      </div>
+      <div class="periods-list" id="periodsList"></div>
+      <button class="add-period-btn" onclick="addPeriodRow()" style="margin-top:10px;">+ Add Period</button>
+      <div id="setupError" style="display:none;" class="error-banner" style="margin-top:12px;"></div>
+    </div>
+ 
+    <div style="display:flex;gap:12px;align-items:center;">
+      <button class="btn-primary" id="runBtn" onclick="runAnalysis()">Run Analysis →</button>
+      <span id="setupStatus" style="font-size:13px;color:var(--text3);"></span>
+    </div>
+  </div>
+ 
+  <!-- ═══════════════ ANALYSIS SCREEN ═══════════════ -->
+  <div id="analysis-screen">
+    <div class="analysis-header">
+      <div>
+        <div class="analysis-title" id="analysisTitle"></div>
+        <div class="analysis-subtitle" id="analysisSubtitle"></div>
+      </div>
+      <div class="period-tags" id="periodTagsRow"></div>
+      <div style="margin-left:auto;display:flex;gap:10px;">
+        <button class="btn-ghost" onclick="exportCSV()" style="font-size:12px;">↓ Export CSV</button>
+        <button class="btn-ghost" onclick="showSetup()" style="font-size:12px;">← New Evaluation</button>
+      </div>
+    </div>
+ 
+    <!-- KPIs -->
+    <div class="kpi-row" id="kpiRow"></div>
+ 
+    <!-- Tabs -->
+    <div class="tab-row">
+      <div class="tab active" data-tab="quadrant" onclick="switchTab('quadrant',this)">2×2 Quadrant Map</div>
+      <div class="tab" data-tab="comparison" onclick="switchTab('comparison',this)">Period Comparisons</div>
+      <div class="tab" data-tab="table" onclick="switchTab('table',this)">ASIN Table</div>
+    </div>
+ 
+    <!-- TAB: Quadrant -->
+    <div class="tab-content active" id="tab-quadrant">
+      <div class="filter-bar" id="filterBar">
+        <span style="font-size:12px;color:var(--text3);">Filter:</span>
+        <button class="filter-btn active" data-q="all" onclick="applyFilter('all',this)">All ASINs</button>
+        <button class="filter-btn" data-q="High Impact" onclick="applyFilter('High Impact',this)">High Impact</button>
+        <button class="filter-btn" data-q="Low Impact" onclick="applyFilter('Low Impact',this)">Low Impact</button>
+        <button class="filter-btn" data-q="Scale & Defend (Hero ASIN)" onclick="applyFilter('Scale & Defend (Hero ASIN)',this)">Scale &amp; Defend</button>
+        <button class="filter-btn" data-q="Fix Execution (Under-optimized)" onclick="applyFilter('Fix Execution (Under-optimized)',this)">Fix Execution</button>
+        <button class="filter-btn" data-q="Reposition (Structural Weakness)" onclick="applyFilter('Reposition (Structural Weakness)',this)">Reposition</button>
+        <button class="filter-btn" data-q="Deprioritize (Deadweight)" onclick="applyFilter('Deprioritize (Deadweight)',this)">Deprioritize</button>
+      </div>
+ 
+      <div class="main-grid">
+        <div>
+          <div class="chart-card">
+            <h3>DEMAND STRENGTH vs EXECUTION QUALITY</h3>
+            <div id="chartWrap"><canvas id="quadChart"></canvas></div>
+            <div class="q-legend">
+              <div class="q-leg-item" style="border-color:var(--q-rp);background:var(--q-rp-bg);">
+                <div class="q-leg-dot" style="background:var(--q-rp)"></div>
+                <span style="color:var(--q-rp)">Reposition</span><span style="color:var(--text3);font-size:10px;margin-left:auto">Top-left</span>
+              </div>
+              <div class="q-leg-item" style="border-color:var(--q-sd);background:var(--q-sd-bg);">
+                <div class="q-leg-dot" style="background:var(--q-sd)"></div>
+                <span style="color:var(--q-sd)">Scale &amp; Defend</span><span style="color:var(--text3);font-size:10px;margin-left:auto">Top-right</span>
+              </div>
+              <div class="q-leg-item" style="border-color:var(--q-dp);background:var(--q-dp-bg);">
+                <div class="q-leg-dot" style="background:var(--q-dp)"></div>
+                <span style="color:var(--q-dp)">Deprioritize</span><span style="color:var(--text3);font-size:10px;margin-left:auto">Bottom-left</span>
+              </div>
+              <div class="q-leg-item" style="border-color:var(--q-fe);background:var(--q-fe-bg);">
+                <div class="q-leg-dot" style="background:var(--q-fe)"></div>
+                <span style="color:var(--q-fe)">Fix Execution</span><span style="color:var(--text3);font-size:10px;margin-left:auto">Bottom-right</span>
+              </div>
+            </div>
+          </div>
+        </div>
+ 
+        <!-- Sidebar -->
+        <div class="sidebar">
+          <div class="card">
+            <div class="card-title" style="font-size:13px;margin-bottom:12px;"><div class="dot"></div>Quadrant Breakdown</div>
+            <div id="quadBreakdown" style="display:flex;flex-direction:column;gap:8px;"></div>
+          </div>
+          <div class="card">
+            <div class="card-title" style="font-size:13px;margin-bottom:12px;"><div class="dot yellow"></div>Scenario Distribution</div>
+            <div id="scenarioDist" class="scenario-bars"></div>
+          </div>
+          <div class="card">
+            <div class="card-title" style="font-size:13px;margin-bottom:12px;"><div class="dot blue"></div>Key Insights</div>
+            <div id="keyInsights" style="font-size:12px;color:var(--text2);line-height:1.8;"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+ 
+    <!-- TAB: Comparison -->
+    <div class="tab-content" id="tab-comparison">
+      <div style="margin-bottom:14px;font-size:13px;color:var(--text2);">Select a period pair to compare:</div>
+      <div class="comp-chips" id="compChips"></div>
+      <div id="compResults"></div>
+    </div>
+ 
+    <!-- TAB: Table -->
+    <div class="tab-content" id="tab-table">
+      <div style="display:flex;gap:10px;margin-bottom:14px;align-items:center;flex-wrap:wrap;">
+        <input type="text" id="tableSearch" placeholder="Search ASIN..." style="max-width:220px;" oninput="renderTable()">
+        <select id="tableFilter" onchange="renderTable()" style="background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);padding:8px 12px;color:var(--text);font-size:13px;outline:none;">
+          <option value="all">All Quadrants</option>
+          <option value="Scale & Defend (Hero ASIN)">Scale &amp; Defend</option>
+          <option value="Fix Execution (Under-optimized)">Fix Execution</option>
+          <option value="Reposition (Structural Weakness)">Reposition</option>
+          <option value="Deprioritize (Deadweight)">Deprioritize</option>
+        </select>
+        <select id="scenarioFilter" onchange="renderTable()" style="background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);padding:8px 12px;color:var(--text);font-size:13px;outline:none;">
+          <option value="all">All Scenarios</option>
+          <option value="Scenario A (Visibility/Traffic)">Scenario A</option>
+          <option value="Scenario B (Conversion/PDP)">Scenario B</option>
+          <option value="Scenario C (Wrong traffic)">Scenario C</option>
+          <option value="Scenario C + Revenue Loss">Scenario C + Rev Loss</option>
+          <option value="Mixed Problem">Mixed Problem</option>
+          <option value="ASP / Discount / Mix shift">ASP / Discount / Mix shift</option>
+          <option value="Healthy Growth">Healthy Growth</option>
+          <option value="Stable System">Stable System</option>
+          <option value="Conversion-driven Growth">Conversion-driven Growth</option>
+          <option value="CVR-driven Growth (traffic eroding)">CVR-driven Growth</option>
+          <option value="Volume-driven Growth (CVR eroding)">Volume-driven Growth</option>
+          <option value="Compensating shift (Traffic↓ CVR↑)">Compensating shift</option>
+          <option value="Traffic Loss (CVR offsetting)">Traffic Loss</option>
+          <option value="Soft decline (Traffic↓ CVR↓)">Soft decline</option>
+          <option value="CVR-only shift">CVR-only shift</option>
+          <option value="Insufficient Data">Insufficient Data</option>
+        </select>
+        <select id="tierFilter" onchange="renderTable()" style="background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius);padding:8px 12px;color:var(--text);font-size:13px;outline:none;">
+          <option value="all">All Tiers</option>
+          <option value="High Impact">High Impact</option>
+          <option value="Low Impact">Low Impact</option>
+        </select>
+        <span id="tableCount" style="font-size:12px;color:var(--text3);margin-left:auto;"></span>
+      </div>
+      <div class="table-wrap">
+        <table id="asinTable">
+          <thead id="tableHead"></thead>
+          <tbody id="tableBody"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</main>
+</div>
+ 
+<div id="tooltip"></div>
+ 
+<script>
+// ═══════════════════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════════════════
+let brands = {};       // { brandKey: { name, evalLabel, periods:[{label,data}], results } }
+let activeBrand = null;
+let activeFilter = 'all';
+let activeComp = null;
+let sortCol = 'Sales_Upside'; let sortDir = 'desc';
+let quadChart = null;
+let pinnedPt = null;
+ 
+// ═══════════════════════════════════════════════════════
+// SETUP UI
+// ═══════════════════════════════════════════════════════
+let periodRowCount = 0;
+ 
+function showSetup() {
+  document.getElementById('setup-screen').style.display = 'block';
+  document.getElementById('analysis-screen').style.display = 'none';
+  document.getElementById('setupError').style.display = 'none';
+}
+ 
+function addPeriodRow(label='', loaded=false) {
+  const id = periodRowCount++;
+  const list = document.getElementById('periodsList');
+  const row = document.createElement('div');
+  row.className = 'period-row';
+  row.id = `prow-${id}`;
+  row.innerHTML = `
+    <input type="text" placeholder="Period label" value="${label}" class="period-label" id="plabel-${id}" />
+    <div class="upload-zone ${loaded?'loaded':''}" id="pzone-${id}">
+      <input type="file" accept=".csv" onchange="handleFile(${id}, this)" />
+      <span id="pzone-txt-${id}">${loaded?'✓ Loaded':'Click or drag CSV here'}</span>
+    </div>
+    <button class="remove-btn" onclick="removePeriodRow(${id})">×</button>`;
+  list.appendChild(row);
+ 
+  // Drag events
+  const zone = row.querySelector('.upload-zone');
+  zone.addEventListener('dragover', e => { e.preventDefault(); zone.classList.add('dragover'); });
+  zone.addEventListener('dragleave', () => zone.classList.remove('dragover'));
+  zone.addEventListener('drop', e => {
+    e.preventDefault(); zone.classList.remove('dragover');
+    const file = e.dataTransfer.files[0];
+    if(file) parseCSV(id, file);
+  });
+}
+ 
+function removePeriodRow(id) {
+  const el = document.getElementById(`prow-${id}`);
+  if(el) el.remove();
+}
+ 
+// Parsed CSV store
+const parsedData = {};
+ 
+function handleFile(id, input) {
+  if(input.files[0]) parseCSV(id, input.files[0]);
+}
+ 
+function parseCSV(id, file) {
+  Papa.parse(file, {
+    header: true, skipEmptyLines: true,
+    complete: res => {
+      if(!res.data.length) return showSetupError('File appears empty: ' + file.name);
+      const cleaned = cleanData(res.data);
+      parsedData[id] = cleaned;
+      const zone = document.getElementById(`pzone-${id}`);
+      const txt  = document.getElementById(`pzone-txt-${id}`);
+      zone.classList.add('loaded');
+      txt.textContent = `✓ ${file.name} (${cleaned.length} rows)`;
+      updateSetupStatus();
+    },
+    error: () => showSetupError('Failed to parse: ' + file.name)
+  });
+}
+ 
+function cleanData(rows) {
+  return rows.map(r => {
+    const out = {};
+    for(const [k,v] of Object.entries(r)) {
+      const clean = (v||'').toString().replace(/[$,%]/g,'').replace(/,/g,'').trim();
+      const num = parseFloat(clean);
+      out[k] = isNaN(num) ? (v||'').trim() : num;
+    }
+    return out;
+  });
+}
+ 
+function showSetupError(msg) {
+  const el = document.getElementById('setupError');
+  el.textContent = msg; el.style.display = 'block';
+}
+ 
+function updateSetupStatus() {
+  const rows = document.querySelectorAll('.period-row');
+  let loaded = 0;
+  rows.forEach(r => { const id = r.id.split('-')[1]; if(parsedData[id]) loaded++; });
+  document.getElementById('setupStatus').textContent = loaded ? `${loaded} period${loaded>1?'s':''} loaded` : '';
+}
+ 
+// Init with 3 default rows
+addPeriodRow('January 2026');
+addPeriodRow('February 2026');
+addPeriodRow('March 2026');
+ 
+// ═══════════════════════════════════════════════════════
+// COLUMN DETECTION
+// ═══════════════════════════════════════════════════════
+const COL_MAP = {
+  ASIN:     ['(Child) ASIN', 'Child ASIN', 'ASIN'],
+  PARENT:   ['(Parent) ASIN', 'Parent ASIN'],
+  TITLE:    ['Title', 'Product Title', 'Item Name'],
+  SESSIONS: ['Sessions - Total', 'Sessions', 'Total Sessions'],
+  CVR:      ['Unit Session Percentage', 'Unit Session %', 'Conversion Rate', 'CVR'],
+  REVENUE:  ['Ordered Product Sales', 'Revenue', 'Sales'],
+  UNITS:    ['Units Ordered', 'Units', 'Total Units Ordered'],
+};
+ 
+function detectCol(row, aliases) {
+  for(const alias of aliases) {
+    const key = Object.keys(row).find(k => k.trim().toLowerCase() === alias.toLowerCase());
+    if(key) return key;
+  }
+  return null;
+}
+ 
+// ─── Scenario metadata (single source of truth) ───
+// Used by every render function so the canonical Decision Tree labels stay consistent.
+const SCENARIO_META = {
+  'Scenario A (Visibility/Traffic)':       {cls:'sc-a',   color:'#fbbf24', short:'Scenario A', desc:'Visibility / traffic problem — fix ranking, ads, external traffic'},
+  'Scenario B (Conversion/PDP)':           {cls:'sc-b',   color:'#93c5fd', short:'Scenario B', desc:'Listing / PDP problem — fix images, copy, reviews, pricing'},
+  'Scenario C (Wrong traffic)':            {cls:'sc-c',   color:'#6ee7b7', short:'Scenario C', desc:'Targeting issue — fix keyword match, ad targeting'},
+  'Mixed Problem':                         {cls:'sc-mp',  color:'#f87171', short:'Mixed',      desc:'All three KPIs declining — full audit needed'},
+  'ASP / Discount / Mix shift':            {cls:'sc-asp', color:'#c084fc', short:'ASP / Mix',  desc:'Revenue down with stable sessions & CVR — check pricing, discounts, mix shift'},
+  'Healthy Growth':                        {cls:'sc-hg',  color:'#4ade80', short:'Healthy',    desc:'Sessions ↑ with stable CVR — clean growth (excluded from Pareto)'},
+  'Stable System':                         {cls:'sc-ss',  color:'#8b90a0', short:'Stable',     desc:'No meaningful change — excluded from Pareto'},
+  'Conversion-driven Growth':              {cls:'sc-cdg', color:'#7dd3fc', short:'CVR Growth', desc:'Rev ↑ from CVR lift with stable traffic — verify durability in Pass 2'},
+  'CVR-driven Growth (traffic eroding)':   {cls:'sc-cvg', color:'#22d3ee', short:'CVR↑ Tr↓',   desc:'Revenue growing despite traffic loss — investigate cannibalisation'},
+  'Volume-driven Growth (CVR eroding)':    {cls:'sc-vol', color:'#facc15', short:'Vol↑ CVR↓',  desc:'Revenue growing but CVR slipping — check traffic quality'},
+  'Scenario C + Revenue Loss':             {cls:'sc-crl', color:'#fb7185', short:'C + Rev↓',   desc:'Wrong traffic pattern with revenue decline — fix targeting urgently'},
+  'Traffic Loss (CVR offsetting)':         {cls:'sc-tlo', color:'#f472b6', short:'Tr↓ CVR↑',   desc:'CVR partially compensating for traffic loss — fix discoverability'},
+  'Compensating shift (Traffic↓ CVR↑)':    {cls:'sc-cmp', color:'#a5b4fc', short:'Tr↓ CVR↑',   desc:'Traffic shrinking while CVR rises — examine traffic mix'},
+  'Soft decline (Traffic↓ CVR↓)':          {cls:'sc-sdc', color:'#fca5a5', short:'Soft decl',  desc:'Both traffic and CVR softening — early-stage decline'},
+  'CVR-only shift':                        {cls:'sc-cvo', color:'#c4b5fd', short:'CVR shift',  desc:'CVR moved while traffic & revenue stable — likely measurement / mix'},
+  'Insufficient Data':                     {cls:'sc-i',   color:'#555b6e', short:'No data',    desc:'Missing inputs — re-export period CSV'},
+};
+const SCENARIO_FALLBACK = {cls:'sc-m', color:'#94a3b8', short:'Mixed', desc:'Pattern outside canonical tree — manual review'};
+function scMeta(name) { return SCENARIO_META[name] || SCENARIO_FALLBACK; }
+const SCENARIO_DISPLAY_ORDER = [
+  'Scenario A (Visibility/Traffic)',
+  'Scenario B (Conversion/PDP)',
+  'Scenario C (Wrong traffic)',
+  'Mixed Problem',
+  'ASP / Discount / Mix shift',
+  'Scenario C + Revenue Loss',
+  'Compensating shift (Traffic↓ CVR↑)',
+  'Traffic Loss (CVR offsetting)',
+  'Soft decline (Traffic↓ CVR↓)',
+  'CVR-only shift',
+  'Conversion-driven Growth',
+  'CVR-driven Growth (traffic eroding)',
+  'Volume-driven Growth (CVR eroding)',
+  'Healthy Growth',
+  'Stable System',
+  'Insufficient Data',
+];
+ 
+// ─── Magnitude band badge helpers ───
+function bandCls(b) {
+  if(b==='Critical')    return 'band-critical';
+  if(b==='Concerning')  return 'band-concerning';
+  if(b==='Trivial')     return 'band-trivial';
+  return 'band-na';
+}
+function bandBadge(b) { return `<span class="band-badge ${bandCls(b)}">${b}</span>`; }
+ 
+// ═══════════════════════════════════════════════════════
+// ANALYSIS ENGINE
+// ═══════════════════════════════════════════════════════
+function safePct(a, b) {
+  if(a == null || b == null || isNaN(a) || isNaN(b) || a === 0) return null;
+  return (b - a) / a * 100;
+}
+ 
+// ── Magnitude bands ──
+const BAND_ORDER = {'N/A':0, 'Trivial':1, 'Concerning':2, 'Critical':3};
+const BAND_MID   = {'Trivial':2.5, 'Concerning':10, 'Critical':22.5, 'N/A':0};
+ 
+function magnitudeBand(v, trivialPct, concerningPct) {
+  if(v == null || isNaN(v)) return 'N/A';
+  const a = Math.abs(v);
+  if(a < trivialPct)    return 'Trivial';
+  if(a <= concerningPct) return 'Concerning';
+  return 'Critical';
+}
+ 
+function worstBand(bands) {
+  let w = 'N/A';
+  for(const b of bands) if(BAND_ORDER[b] > BAND_ORDER[w]) w = b;
+  return w;
+}
+ 
+// ── Decision Tree (canonical Pass 1) ──
+// Direction is judged at the Trivial threshold (±trivialPct). The sign decides up/down.
+// All seven canonical branches are explicit; non-canonical patterns fall through.
+function classify(sChg, cvrChg, rChg, trivialPct) {
+  if([sChg,cvrChg,rChg].some(v=>v==null)) return 'Insufficient Data';
+  const dir = v => Math.abs(v) < trivialPct ? 'stable' : (v > 0 ? 'up' : 'down');
+  const s = dir(sChg), c = dir(cvrChg), r = dir(rChg);
+ 
+  // Canonical Pass 1 Decision Tree
+  if(r==='down'   && s==='down'   && c==='stable') return 'Scenario A (Visibility/Traffic)';
+  if(r==='down'   && s==='down'   && c==='down')   return 'Mixed Problem';
+  if(r==='down'   && s==='stable' && c==='down')   return 'Scenario B (Conversion/PDP)';
+  if(r==='down'   && s==='stable' && c==='stable') return 'ASP / Discount / Mix shift';
+  if(r==='stable' && s==='up'     && c==='down')   return 'Scenario C (Wrong traffic)';
+  if(r==='stable' && s==='up'     && c==='stable') return 'Healthy Growth';
+  if(r==='stable' && s==='stable' && c==='stable') return 'Stable System';
+ 
+  // Extended growth/decline patterns (outside canonical tree — kept for diagnostic visibility)
+  if(r==='up' && s==='up'     && (c==='up' || c==='stable')) return 'Healthy Growth';
+  if(r==='up' && s==='stable' && c==='up')                  return 'Conversion-driven Growth';
+  if(r==='up' && s==='down'   && c==='up')                  return 'CVR-driven Growth (traffic eroding)';
+  if(r==='up' && s==='up'     && c==='down')                return 'Volume-driven Growth (CVR eroding)';
+  if(r==='down'   && s==='up'   && c==='down') return 'Scenario C + Revenue Loss';
+  if(r==='down'   && s==='down' && c==='up')   return 'Traffic Loss (CVR offsetting)';
+  if(r==='stable' && s==='down' && c==='up')   return 'Compensating shift (Traffic↓ CVR↑)';
+  if(r==='stable' && s==='down' && c==='down') return 'Soft decline (Traffic↓ CVR↓)';
+  if(r==='stable' && s==='stable')             return 'CVR-only shift';
+  return `Mixed (R=${r}/S=${s}/C=${c})`;
+}
+ 
+// Worst-band sales upside (Stage 6 in Pass 1 spec)
+function salesUpside(revenue, worst) {
+  return revenue * (BAND_MID[worst] || 0) / 100;
+}
+ 
+// Stage 2 — inflection detection on a 3-period trio
+// Returns {month: 'Mar'|'Apr'|'None', metric: 'Sessions'|'CVR'|'Revenue'|'Multiple'|'—'}
+function detectInflection(sChgs, cChgs, rChgs, periodLabels, trivialPct) {
+  // Two MoM windows: 0 = first transition, 1 = second transition
+  if(sChgs.length < 2) return {month:'—', metric:'—'};
+  const band = v => magnitudeBand(v, trivialPct, Infinity); // Trivial vs non-Trivial only
+  const direction = v => v==null||Math.abs(v)<trivialPct ? 0 : (v>0?1:-1);
+ 
+  // First check: did anything move out of Trivial in transition 0?
+  const m0 = [];
+  if(band(sChgs[0]) !== 'Trivial' && band(sChgs[0]) !== 'N/A') m0.push('Sessions');
+  if(band(cChgs[0]) !== 'Trivial' && band(cChgs[0]) !== 'N/A') m0.push('CVR');
+  if(band(rChgs[0]) !== 'Trivial' && band(rChgs[0]) !== 'N/A') m0.push('Revenue');
+  if(m0.length) return {month: periodLabels[1] || 'T1', metric: m0.length>1 ? 'Multiple' : m0[0]};
+ 
+  // Otherwise check transition 1: reversal or non-trivial new movement
+  const m1 = [];
+  const checks = [
+    [sChgs[0], sChgs[1], 'Sessions'],
+    [cChgs[0], cChgs[1], 'CVR'],
+    [rChgs[0], rChgs[1], 'Revenue'],
+  ];
+  for(const [a,b,name] of checks) {
+    const dA = direction(a), dB = direction(b);
+    if(dB !== 0 && (dA !== dB || band(b) !== band(a))) {
+      if(band(b) !== 'Trivial' && band(b) !== 'N/A') m1.push(name);
+    }
+  }
+  if(m1.length) return {month: periodLabels[2] || 'T2', metric: m1.length>1 ? 'Multiple' : m1[0]};
+  return {month:'None', metric:'—'};
+}
+ 
+function runAnalysis() {
+  document.getElementById('setupError').style.display = 'none';
+  const brandName = document.getElementById('brandName').value.trim() || 'Unknown Brand';
+  const evalLabel = document.getElementById('evalLabel').value.trim() || '';
+  const trivialPct    = parseFloat(document.getElementById('trivialPct').value)    || 5;
+  const concerningPct = parseFloat(document.getElementById('concerningPct').value) || 15;
+  const paretoPct     = parseFloat(document.getElementById('paretoPct').value)     || 80;
+  const paretoCap     = parseInt(document.getElementById('paretoCap').value)       || 41;
+  const minSess       = parseInt(document.getElementById('minSessions').value)     || 10;
+  const T = concerningPct; // legacy variable, no longer used by classify
+ 
+  // Collect periods
+  const rows = document.querySelectorAll('.period-row');
+  const periods = [];
+  for(const row of rows) {
+    const id = row.id.split('-')[1];
+    const label = document.getElementById(`plabel-${id}`).value.trim();
+    if(!label) { showSetupError('Please name all periods.'); return; }
+    if(!parsedData[id]) { showSetupError(`Please upload a CSV for "${label}".`); return; }
+    periods.push({ label, data: parsedData[id] });
+  }
+  if(periods.length < 2) { showSetupError('Please add at least 2 periods to compare.'); return; }
+ 
+  // Detect columns from first period
+  const sample = periods[0].data[0];
+  const cols = {};
+  for(const [k,aliases] of Object.entries(COL_MAP)) {
+    cols[k] = detectCol(sample, aliases);
+  }
+  if(!cols.ASIN || !cols.SESSIONS || !cols.CVR || !cols.REVENUE) {
+    showSetupError('Could not detect required columns (ASIN, Sessions, CVR, Revenue). Please check your CSV format.');
+    return;
+  }
+ 
+  // Index each period by ASIN
+  const indexed = periods.map(p => {
+    const idx = {};
+    p.data.forEach(r => {
+      const asin = r[cols.ASIN];
+      if(asin) idx[asin] = r;
+    });
+    return { label: p.label, idx };
+  });
+ 
+  // Find ASINs in ALL periods
+  let common = new Set(Object.keys(indexed[0].idx));
+  indexed.forEach(p => { common = new Set([...common].filter(a => p.idx[a])); });
+ 
+  if(common.size < 1) { showSetupError(`No ASINs appear in all periods. Check that your CSVs are from the same account.`); return; }
+ 
+  // Build master rows
+  const masterRows = [];
+  for(const asin of common) {
+    const vals = indexed.map(p => p.idx[asin]);
+    const revByPeriod  = vals.map(v => +v[cols.REVENUE] || 0);
+    const sessByPeriod = vals.map(v => +v[cols.SESSIONS] || 0);
+    const cvrByPeriod  = vals.map(v => +v[cols.CVR] || 0);
+    const unitsByPeriod= vals.map(v => +v[cols.UNITS] || 0);
+ 
+    const totalRev  = revByPeriod.reduce((a,b)=>a+b,0);
+    const totalSess = sessByPeriod.reduce((a,b)=>a+b,0);
+    const totalUnits= unitsByPeriod.reduce((a,b)=>a+b,0);
+    const avgCVR    = cvrByPeriod.reduce((a,b)=>a+b,0) / cvrByPeriod.length;
+ 
+    // Sequential MoM changes + magnitude bands
+    const sChgs={}, cChgs={}, rChgs={}, scenarios={};
+    const sBands={}, cBands={}, rBands={};
+    const allSChgs=[], allCChgs=[], allRChgs=[];
+    const allBands=[];
+    for(let i=1; i<indexed.length; i++) {
+      const key = `${indexed[i-1].label}→${indexed[i].label}`;
+      const sC = safePct(sessByPeriod[i-1], sessByPeriod[i]);
+      const cC = safePct(cvrByPeriod[i-1],  cvrByPeriod[i]);
+      const rC = safePct(revByPeriod[i-1],   revByPeriod[i]);
+      sChgs[key]=sC; cChgs[key]=cC; rChgs[key]=rC;
+      const sB = magnitudeBand(sC, trivialPct, concerningPct);
+      const cB = magnitudeBand(cC, trivialPct, concerningPct);
+      const rB = magnitudeBand(rC, trivialPct, concerningPct);
+      sBands[key]=sB; cBands[key]=cB; rBands[key]=rB;
+      scenarios[key] = classify(sC, cC, rC, trivialPct);
+      allSChgs.push(sC); allCChgs.push(cC); allRChgs.push(rC);
+      allBands.push(sB, cB, rB);
+    }
+ 
+    // Stage 1 — if ALL KPIs Trivial/N-A across ALL windows, fast-exit to Stable System
+    const allTrivial = allBands.every(b => b==='Trivial' || b==='N/A');
+ 
+    // Worst band across all KPIs × windows (used for Sales Upside)
+    const worstSessions = worstBand(Object.values(sBands));
+    const worstCVR      = worstBand(Object.values(cBands));
+    const worstRevenue  = worstBand(Object.values(rBands));
+    const worstOverall  = worstBand([worstSessions, worstCVR, worstRevenue]);
+    const upside        = salesUpside(totalRev, worstOverall);
+ 
+    // Stage 2 — inflection on the trio (only meaningful when 3+ periods)
+    const periodLabels = indexed.map(p => p.label);
+    const inflection = (indexed.length >= 3)
+      ? detectInflection(allSChgs, allCChgs, allRChgs, periodLabels, trivialPct)
+      : {month:'—', metric:'—'};
+ 
+    // Overall provisional scenario: use most-recent MoM window for the Decision Tree
+    let provisionalScenario;
+    if(allTrivial) {
+      provisionalScenario = 'Stable System';
+    } else {
+      const lastKey = Object.keys(scenarios)[Object.keys(scenarios).length - 1];
+      provisionalScenario = scenarios[lastKey] || 'Insufficient Data';
+    }
+ 
+    masterRows.push({
+      ASIN: asin,
+      Parent: vals[0][cols.PARENT] || '',
+      Title: vals[0][cols.TITLE] || '',
+      Revenue_Total: totalRev, Sessions_Total: totalSess,
+      Units_Total: totalUnits, CVR_Avg: avgCVR,
+      revByPeriod, sessByPeriod, cvrByPeriod, unitsByPeriod,
+      sChgs, cChgs, rChgs, scenarios,
+      sBands, cBands, rBands,
+      worstSessions, worstCVR, worstRevenue, worstOverall,
+      Sales_Upside: upside,
+      All_Trivial: allTrivial,
+      Provisional_Scenario: provisionalScenario,
+      Inflection_Month: inflection.month,
+      Inflection_Metric: inflection.metric,
+      Pass2_Tag: 'Provisional',
+      allSChgs, allCChgs, allRChgs,
+    });
+  }
+ 
+  // ── PARETO CUT (Pass 1 spec) ──
+  // 1. Compute revenue share for every ASIN.
+  // 2. Filter out Stable System + Healthy Growth → eligible pool.
+  // 3. Sort eligible by Sales Upside ($) desc.
+  // 4. Walk down, accumulating C90 revenue; stop when cum reaches Pareto target OR cap reached.
+  const totalRevAll = masterRows.reduce((s,r)=>s+r.Revenue_Total,0) || 1;
+  masterRows.forEach(r => {
+    r.Revenue_Share_Pct = r.Revenue_Total/totalRevAll*100;
+    r.Pareto_Tier = 'Low Impact';                // default; promoted below if selected
+    r.Pareto_Cumulative_Pct = null;
+  });
+ 
+  const eligible = masterRows
+    .filter(r => r.Provisional_Scenario !== 'Stable System'
+              && r.Provisional_Scenario !== 'Healthy Growth')
+    .sort((a,b) => b.Sales_Upside - a.Sales_Upside || b.Revenue_Total - a.Revenue_Total);
+ 
+  const highImpactSet = new Set();
+  let cumEligible = 0;
+  for(const r of eligible) {
+    if(highImpactSet.size >= paretoCap) break;
+    cumEligible += r.Revenue_Total;
+    highImpactSet.add(r.ASIN);
+    if(totalRevAll > 0 && (cumEligible / totalRevAll * 100) >= paretoPct) break;
+  }
+ 
+  // Apply cumulative % to all eligible rows in upside order, mark High Impact
+  cumEligible = 0;
+  for(const r of eligible) {
+    cumEligible += r.Revenue_Total;
+    r.Pareto_Cumulative_Pct = cumEligible / totalRevAll * 100;
+    if(highImpactSet.has(r.ASIN)) r.Pareto_Tier = 'High Impact';
+  }
+ 
+  // Final master sort: High Impact first (by upside desc), then everyone else by upside desc
+  masterRows.sort((a,b) => {
+    const aHi = a.Pareto_Tier === 'High Impact' ? 0 : 1;
+    const bHi = b.Pareto_Tier === 'High Impact' ? 0 : 1;
+    if(aHi !== bHi) return aHi - bHi;
+    return b.Sales_Upside - a.Sales_Upside || b.Revenue_Total - a.Revenue_Total;
+  });
+ 
+  // ── QUADRANT CLASSIFICATION ──
+  // Use only ASINs with sessions >= minSess for medians
+  const valid = masterRows.filter(r=>r.Sessions_Total>=minSess);
+  const sessMed = median(valid.map(r=>r.Sessions_Total));
+  const cvrMed  = median(valid.map(r=>r.CVR_Avg));
+ 
+  // Demand High: above-median sessions AND not A: Traffic Drop in majority of periods
+  // Execution High: above-median CVR AND not dominated by B/C in majority of periods
+  const nPairs = indexed.length - 1;
+  masterRows.forEach(r => {
+    const trafficDrops = Object.values(r.scenarios).filter(s=>s==='Scenario A (Visibility/Traffic)').length;
+    const badExec = Object.values(r.scenarios).filter(s=>['Scenario B (Conversion/PDP)','Scenario C (Wrong traffic)','Scenario C + Revenue Loss','Mixed Problem'].includes(s)).length;
+    r.Demand_High   = r.Sessions_Total >= sessMed && trafficDrops < nPairs;
+    r.Execution_High = r.CVR_Avg >= cvrMed && badExec < nPairs;
+    r.Quadrant = quadrantLabel(r.Demand_High, r.Execution_High);
+ 
+    // Scores for bubble position (percentile-based, capped at 95th)
+    r.Demand_Score    = Math.min(100, r.Sessions_Total / (percentile(valid.map(x=>x.Sessions_Total),95)||1) * 100);
+    r.Execution_Score = Math.min(100, r.CVR_Avg       / (percentile(valid.map(x=>x.CVR_Avg),95)||1) * 100);
+  });
+ 
+  // Store results
+  const brandKey = brandName + Date.now();
+  brands[brandKey] = { name: brandName, evalLabel, periods: indexed, masterRows, cols,
+                       trivialPct, concerningPct, paretoPct, paretoCap,
+                       sessMed, cvrMed, totalRevAll };
+  activeBrand = brandKey;
+ 
+  updateBrandChips();
+  renderAnalysis(brandKey);
+}
+ 
+function quadrantLabel(dHigh, eHigh) {
+  if(dHigh && eHigh)   return 'Scale & Defend (Hero ASIN)';
+  if(dHigh && !eHigh)  return 'Fix Execution (Under-optimized)';
+  if(!dHigh && eHigh)  return 'Reposition (Structural Weakness)';
+  return 'Deprioritize (Deadweight)';
+}
+ 
+function median(arr) {
+  if(!arr.length) return 0;
+  const s=[...arr].sort((a,b)=>a-b);
+  const m=Math.floor(s.length/2);
+  return s.length%2 ? s[m] : (s[m-1]+s[m])/2;
+}
+function percentile(arr, p) {
+  if(!arr.length) return 0;
+  const s=[...arr].sort((a,b)=>a-b);
+  return s[Math.floor(s.length*p/100)];
+}
+ 
+// ═══════════════════════════════════════════════════════
+// RENDER ANALYSIS
+// ═══════════════════════════════════════════════════════
+function renderAnalysis(brandKey) {
+  const B = brands[brandKey];
+  document.getElementById('setup-screen').style.display = 'none';
+  document.getElementById('analysis-screen').style.display = 'block';
+  document.getElementById('analysis-screen').style.animation = 'none';
+  setTimeout(()=>document.getElementById('analysis-screen').style.animation='',10);
+ 
+  document.getElementById('analysisTitle').textContent = B.name + (B.evalLabel ? ` — ${B.evalLabel}` : '');
+  document.getElementById('analysisSubtitle').textContent =
+    `${B.masterRows.length} ASINs across ${B.periods.length} periods`;
+ 
+  // Period tags
+  document.getElementById('periodTagsRow').innerHTML =
+    B.periods.map(p=>`<div class="period-tag">${p.label}</div>`).join('');
+ 
+  renderKPIs(B);
+  renderQuadrantChart(B);
+  renderSidebar(B);
+  renderComparisons(B);
+  renderTable();
+  switchTab('quadrant', document.querySelector('.tab[data-tab="quadrant"]'));
+ 
+  activeFilter = 'all';
+  document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+  document.querySelector('.filter-btn[data-q="all"]').classList.add('active');
+}
+ 
+function renderKPIs(B) {
+  const rows = B.masterRows;
+  const hi = rows.filter(r => r.Pareto_Tier === 'High Impact');
+  const totalRev = rows.reduce((s,r)=>s+r.Revenue_Total,0);
+  const hiRev = hi.reduce((s,r)=>s+r.Revenue_Total,0);
+  const hiUpside = hi.reduce((s,r)=>s+r.Sales_Upside,0);
+  const stable = rows.filter(r => r.Provisional_Scenario === 'Stable System').length;
+  const healthy = rows.filter(r => r.Provisional_Scenario === 'Healthy Growth').length;
+  const hiRevPct = totalRev ? (hiRev/totalRev*100).toFixed(1) : '0.0';
+ 
+  document.getElementById('kpiRow').innerHTML = `
+    <div class="kpi-card"><div class="kpi-label">Total ASINs</div><div class="kpi-val">${rows.length}</div><div class="kpi-sub">in all ${B.periods.length} periods · Stable ${stable} · Healthy ${healthy}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Total Revenue</div><div class="kpi-val" style="font-size:19px;">$${totalRev.toLocaleString('en-US',{maximumFractionDigits:0})}</div><div class="kpi-sub">across all periods</div></div>
+    <div class="kpi-card"><div class="kpi-label">High Impact ASINs</div><div class="kpi-val" style="color:var(--green)">${hi.length}</div><div class="kpi-sub">${hiRevPct}% of catalog revenue · cap ${B.paretoCap}</div></div>
+    <div class="kpi-card"><div class="kpi-label">High Impact Upside</div><div class="kpi-val" style="font-size:19px;color:var(--green)">$${hiUpside.toLocaleString('en-US',{maximumFractionDigits:0})}</div><div class="kpi-sub">sum of band-midpoint upside</div></div>
+    <div class="kpi-card"><div class="kpi-label">Bands</div><div class="kpi-val" style="font-size:14px;">${B.trivialPct}% / ${B.concerningPct}%</div><div class="kpi-sub">Trivial &lt; · Concerning ≤ · Critical &gt;</div></div>`;
+}
+ 
+// ─── QUADRANT CHART ───
+const Q_COLORS = {
+  'Scale & Defend (Hero ASIN)':       {hi:'#10b981',lo:'#10b98166'},
+  'Fix Execution (Under-optimized)':  {hi:'#f59e0b',lo:'#f59e0b66'},
+  'Reposition (Structural Weakness)': {hi:'#3b82f6',lo:'#3b82f666'},
+  'Deprioritize (Deadweight)':        {hi:'#ef4444',lo:'#ef444466'},
+};
+ 
+function getFilteredRows() {
+  const B = brands[activeBrand];
+  if(!B) return [];
+  const rows = B.masterRows.filter(r=>r.Revenue_Total>0);
+  if(activeFilter==='all') return rows;
+  if(activeFilter==='High Impact'||activeFilter==='Low Impact') return rows.filter(r=>r.Pareto_Tier===activeFilter);
+  return rows.filter(r=>r.Quadrant===activeFilter);
+}
+ 
+function renderQuadrantChart(B) {
+  const maxRev = Math.max(...B.masterRows.map(r=>r.Revenue_Total), 1);
+  // Divider positions: use medians mapped to score space
+  // D_MED and E_MED in score space: sessions median → score
+  const p95s = percentile(B.masterRows.map(r=>r.Sessions_Total),95)||1;
+  const p95c = percentile(B.masterRows.map(r=>r.CVR_Avg),95)||1;
+  const dMedScore = Math.min(100, B.sessMed/p95s*100);
+  const eMedScore = Math.min(100, B.cvrMed/p95c*100);
+ 
+  const datasets = buildDatasets(B.masterRows.filter(r=>r.Revenue_Total>0), maxRev);
+ 
+  if(quadChart) quadChart.destroy();
+  const ctx = document.getElementById('quadChart');
+  quadChart = new Chart(ctx, {
+    type:'bubble',
+    data:{datasets},
+    options:{
+      responsive:true, maintainAspectRatio:false, animation:{duration:300},
+      plugins:{legend:{display:false},tooltip:{enabled:false}},
+      scales:{
+        x:{
+          title:{display:true,text:'← Low Demand Strength · High Demand Strength →',font:{size:11,family:"'DM Sans'"},color:'#555b6e'},
+          min:-3,max:108,
+          grid:{color:'rgba(255,255,255,0.04)'},
+          ticks:{color:'#555b6e',font:{size:10},callback:v=>v.toFixed(0)},
+          border:{color:'rgba(255,255,255,0.06)'}
+        },
+        y:{
+          title:{display:true,text:'← Low Execution Quality · High Execution Quality →',font:{size:11,family:"'DM Sans'"},color:'#555b6e'},
+          min:-3,max:108,
+          grid:{color:'rgba(255,255,255,0.04)'},
+          ticks:{color:'#555b6e',font:{size:10},callback:v=>v.toFixed(0)},
+          border:{color:'rgba(255,255,255,0.06)'}
+        }
+      },
+      layout:{padding:{top:10,right:10,bottom:10,left:10}},
+      onHover:(e,els)=>{e.native.target.style.cursor=els.length?'pointer':'default';}
+    },
+    plugins:[{
+      id:'qBg',
+      beforeDraw(chart) {
+        const{ctx:c,chartArea:{left:L,right:R,top:T,bottom:B},scales:{x,y}}=chart;
+        const mx=x.getPixelForValue(dMedScore), my=y.getPixelForValue(eMedScore);
+ 
+        // Quadrant tints
+        // TOP-LEFT:     Reposition  (Low D, High E) → x:L→mx, y:T→my
+        // TOP-RIGHT:    Scale&Def   (High D, High E) → x:mx→R, y:T→my
+        // BOTTOM-LEFT:  Deprioritize(Low D, Low E)  → x:L→mx, y:my→B
+        // BOTTOM-RIGHT: Fix Exec    (High D, Low E)  → x:mx→R, y:my→B
+        const zones=[
+          {x1:L,y1:T, x2:mx,y2:my, col:'rgba(59,130,246,0.05)',  label:'Reposition',             lx:L+8,  ly:T+16, ta:'left'},
+          {x1:mx,y1:T,x2:R, y2:my, col:'rgba(16,185,129,0.05)',  label:'Scale & Defend',          lx:R-8,  ly:T+16, ta:'right'},
+          {x1:L,y1:my,x2:mx,y2:B,  col:'rgba(239,68,68,0.05)',   label:'Deprioritize',            lx:L+8,  ly:B-8,  ta:'left'},
+          {x1:mx,y1:my,x2:R,y2:B,  col:'rgba(245,158,11,0.05)',  label:'Fix Execution',           lx:R-8,  ly:B-8,  ta:'right'},
+        ];
+        zones.forEach(z=>{
+          c.fillStyle=z.col;
+          c.fillRect(z.x1,z.y1,z.x2-z.x1,z.y2-z.y1);
+          c.font="600 11px 'Syne',sans-serif";
+          c.fillStyle='rgba(255,255,255,0.18)';
+          c.textAlign=z.ta;
+          c.fillText(z.label,z.lx,z.ly);
+        });
+ 
+        // Divider lines
+        c.save();
+        c.setLineDash([4,4]);
+        c.strokeStyle='rgba(255,255,255,0.1)';
+        c.lineWidth=1;
+        c.beginPath();c.moveTo(mx,T);c.lineTo(mx,B);c.stroke();
+        c.beginPath();c.moveTo(L,my);c.lineTo(R,my);c.stroke();
+        c.setLineDash([]);
+        c.restore();
+      }
+    }]
+  });
+ 
+  const canvas=document.getElementById('quadChart');
+  canvas.onclick=e=>{
+    const pts=quadChart.getElementsAtEventForMode(e,'nearest',{intersect:true},false);
+    if(pts.length){const d=quadChart.data.datasets[pts[0].datasetIndex].data[pts[0].index]._r;pinnedPt=d;showTooltip(e,d);}
+    else{pinnedPt=null;hideTooltip();}
+  };
+  canvas.onmousemove=e=>{
+    if(pinnedPt)return;
+    const pts=quadChart.getElementsAtEventForMode(e,'nearest',{intersect:true},false);
+    if(pts.length){const d=quadChart.data.datasets[pts[0].datasetIndex].data[pts[0].index]._r;showTooltip(e,d);}
+    else hideTooltip();
+  };
+}
+ 
+function buildDatasets(rows, maxRev) {
+  const quadrants=['Scale & Defend (Hero ASIN)','Fix Execution (Under-optimized)','Reposition (Structural Weakness)','Deprioritize (Deadweight)'];
+  const datasets=[];
+  for(const tier of ['High Impact','Low Impact']){
+    for(const q of quadrants){
+      const pts=rows.filter(r=>r.Pareto_Tier===tier&&r.Quadrant===q);
+      if(!pts.length)continue;
+      const col=Q_COLORS[q][tier==='High Impact'?'hi':'lo'];
+      datasets.push({
+        label:`${tier}|${q}`,
+        data:pts.map(r=>({x:r.Demand_Score,y:r.Execution_Score,r:Math.max(5,Math.sqrt(r.Revenue_Total/maxRev)*38),_r:r})),
+        backgroundColor:col,
+        borderColor:tier==='High Impact'?col.slice(0,7)+'cc':col.slice(0,7)+'44',
+        borderWidth:tier==='High Impact'?1.5:0.5,
+      });
+    }
+  }
+  return datasets;
+}
+ 
+function applyFilter(f, btn) {
+  activeFilter=f;
+  document.querySelectorAll('.filter-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+  pinnedPt=null; hideTooltip();
+  const B=brands[activeBrand];
+  if(!B)return;
+  const filtered=getFilteredRows();
+  const maxRev=Math.max(...B.masterRows.map(r=>r.Revenue_Total),1);
+  quadChart.data.datasets=buildDatasets(filtered,maxRev);
+  quadChart.update('none');
+  renderSidebar(B, filtered);
+}
+ 
+// ─── SIDEBAR ───
+function renderSidebar(B, filtered) {
+  const rows = filtered || B.masterRows;
+  const total = rows.length;
+ 
+  // Quadrant breakdown
+  const qCounts={
+    'Scale & Defend (Hero ASIN)':0,'Fix Execution (Under-optimized)':0,
+    'Reposition (Structural Weakness)':0,'Deprioritize (Deadweight)':0
+  };
+  const qRevs={...qCounts};
+  rows.forEach(r=>{qCounts[r.Quadrant]++;qRevs[r.Quadrant]+=r.Revenue_Total;});
+  const qLabels={'Scale & Defend (Hero ASIN)':'Scale & Defend','Fix Execution (Under-optimized)':'Fix Execution','Reposition (Structural Weakness)':'Reposition','Deprioritize (Deadweight)':'Deprioritize'};
+  const qKeys=['Scale & Defend (Hero ASIN)','Reposition (Structural Weakness)','Fix Execution (Under-optimized)','Deprioritize (Deadweight)'];
+  const qClass={'Scale & Defend (Hero ASIN)':'sd','Fix Execution (Under-optimized)':'fe','Reposition (Structural Weakness)':'rp','Deprioritize (Deadweight)':'dp'};
+  document.getElementById('quadBreakdown').innerHTML = qKeys.map(q=>`
+    <div style="display:flex;align-items:center;justify-content:space-between;">
+      <span class="q-badge ${qClass[q]}">${qLabels[q]}</span>
+      <span style="font-family:'DM Mono',monospace;font-size:12px;color:var(--text2);">${qCounts[q]} <span style="color:var(--text3)">ASINs</span></span>
+    </div>`).join('');
+ 
+  // Scenario distribution — count provisional scenario per ASIN (one vote each)
+  const scCounts = {};
+  rows.forEach(r => { const s = r.Provisional_Scenario || 'Insufficient Data'; scCounts[s] = (scCounts[s] || 0) + 1; });
+  const totalSc = rows.length || 1;
+  const visibleScenarios = SCENARIO_DISPLAY_ORDER.filter(s => scCounts[s]);
+  document.getElementById('scenarioDist').innerHTML = visibleScenarios.map(sc => {
+    const m = scMeta(sc);
+    return `<div class="sc-row">
+      <div class="sc-label" style="color:${m.color}" title="${sc}">${sc}</div>
+      <div class="sc-bar-wrap"><div class="sc-bar" style="width:${(scCounts[sc]/totalSc*100).toFixed(1)}%;background:${m.color}"></div></div>
+      <div class="sc-count">${scCounts[sc]}</div>
+    </div>`;
+  }).join('') || `<div style="font-size:12px;color:var(--text3)">No classified ASINs in current filter.</div>`;
+ 
+  // Key insights
+  const hiRows = rows.filter(r => r.Pareto_Tier === 'High Impact');
+  const hiUpside = hiRows.reduce((s,r)=>s+r.Sales_Upside,0);
+  const hiRevenue = hiRows.reduce((s,r)=>s+r.Revenue_Total,0);
+  const totalRev = rows.reduce((s,r)=>s+r.Revenue_Total,0) || 1;
+  const scenarioA = rows.filter(r => r.Provisional_Scenario === 'Scenario A (Visibility/Traffic)').length;
+  const scenarioB = rows.filter(r => r.Provisional_Scenario === 'Scenario B (Conversion/PDP)').length;
+  const scenarioC = rows.filter(r => r.Provisional_Scenario === 'Scenario C (Wrong traffic)' || r.Provisional_Scenario === 'Scenario C + Revenue Loss').length;
+  const mixed = rows.filter(r => r.Provisional_Scenario === 'Mixed Problem').length;
+  document.getElementById('keyInsights').innerHTML = `
+    <div style="margin-bottom:6px;">• <strong style="color:var(--green)">${hiRows.length}</strong> High Impact ASINs queued for Pass 2 — covering <strong>${(hiRevenue/totalRev*100).toFixed(1)}%</strong> of catalog revenue.</div>
+    <div style="margin-bottom:6px;">• Total Sales Upside on High Impact list: <strong style="color:var(--text)">$${hiUpside.toLocaleString('en-US',{maximumFractionDigits:0})}</strong>.</div>
+    <div style="margin-bottom:6px;">• Canonical scenarios: <strong style="color:#fbbf24">${scenarioA}</strong> A · <strong style="color:#93c5fd">${scenarioB}</strong> B · <strong style="color:#6ee7b7">${scenarioC}</strong> C · <strong style="color:var(--red)">${mixed}</strong> Mixed.</div>
+    <div>• Pareto stop fired at <strong style="color:var(--text)">${hiRows.length === 0 ? '—' : (hiRevenue/totalRev*100).toFixed(1) + '%'}</strong> cum revenue.</div>`;
+}
+ 
+// ─── COMPARISONS ───
+function renderComparisons(B) {
+  const chips = document.getElementById('compChips');
+  chips.innerHTML = '';
+  const pairs = [];
+  for(let i=1;i<B.periods.length;i++) {
+    pairs.push({base:i-1, comp:i, label:`${B.periods[i-1].label} → ${B.periods[i].label}`});
+  }
+  if(B.periods.length>2) pairs.push({base:0,comp:B.periods.length-1,label:`${B.periods[0].label} → ${B.periods[B.periods.length-1].label}`});
+ 
+  pairs.forEach((p,i)=>{
+    const btn=document.createElement('button');
+    btn.className='comp-chip'+(i===0?' active':'');
+    btn.textContent=p.label;
+    btn.onclick=()=>{
+      document.querySelectorAll('.comp-chip').forEach(b=>b.classList.remove('active'));
+      btn.classList.add('active');
+      renderCompResult(B,p);
+    };
+    chips.appendChild(btn);
+  });
+  if(pairs.length) renderCompResult(B, pairs[0]);
+}
+ 
+function renderCompResult(B, pair) {
+  const baseLabel = B.periods[pair.base].label, compLabel = B.periods[pair.comp].label;
+  const key = `${baseLabel}→${compLabel}`;
+  const rows = B.masterRows.filter(r => r.scenarios[key]);
+  const scCounts = {};
+  rows.forEach(r => { const s = r.scenarios[key]; scCounts[s] = (scCounts[s] || 0) + 1; });
+ 
+  // Render only the scenarios that appear in this pair, in canonical order
+  const visible = SCENARIO_DISPLAY_ORDER.filter(s => scCounts[s]);
+  let html = `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-bottom:20px;">`;
+  visible.forEach(sc => {
+    const m = scMeta(sc);
+    html += `<div class="card" style="padding:14px 16px;">
+      <div class="sc-badge ${m.cls}" style="margin-bottom:8px;font-size:12px;">${sc}</div>
+      <div style="font-family:'Syne',sans-serif;font-size:22px;font-weight:700;margin-bottom:4px;">${scCounts[sc]}</div>
+      <div style="font-size:11px;color:var(--text3);line-height:1.5;">${m.desc}</div>
+    </div>`;
+  });
+  html += `</div>`;
+ 
+  // Table of top movers: anything not Stable/Healthy/Insufficient, ranked by revenue
+  const movers = rows.filter(r => {
+    const sc = r.scenarios[key];
+    return sc && sc !== 'Stable System' && sc !== 'Healthy Growth' && sc !== 'Insufficient Data';
+  }).sort((a,b) => b.Revenue_Total - a.Revenue_Total).slice(0, 20);
+ 
+  if(movers.length) {
+    html += `<div class="card"><div class="card-title" style="font-size:13px;margin-bottom:12px;"><div class="dot"></div>Top ${movers.length} Actionable ASINs in this window</div>
+    <div class="table-wrap"><table><thead><tr>
+      <th>ASIN</th><th>Scenario</th><th>Δ Sessions</th><th>Δ CVR</th><th>Δ Revenue</th><th>Bands (S/C/R)</th><th>Revenue (total)</th><th>Tier</th>
+    </tr></thead><tbody>`;
+    movers.forEach(r => {
+      const sc = r.scenarios[key];
+      const m = scMeta(sc);
+      html += `<tr>
+        <td class="asin-code">${r.ASIN}</td>
+        <td><span class="sc-badge ${m.cls}">${sc}</span></td>
+        <td class="${pctClass(r.sChgs[key])}">${fmt(r.sChgs[key])}</td>
+        <td class="${pctClass(r.cChgs[key])}">${fmt(r.cChgs[key])}</td>
+        <td class="${pctClass(r.rChgs[key])}">${fmt(r.rChgs[key])}</td>
+        <td>${bandBadge(r.sBands[key])} ${bandBadge(r.cBands[key])} ${bandBadge(r.rBands[key])}</td>
+        <td style="font-family:'DM Mono',monospace;font-size:11px;">$${r.Revenue_Total.toLocaleString('en-US',{maximumFractionDigits:0})}</td>
+        <td class="${r.Pareto_Tier==='High Impact'?'tier-hi':'tier-lo'}">${r.Pareto_Tier}</td>
+      </tr>`;
+    });
+    html += `</tbody></table></div></div>`;
+  }
+  document.getElementById('compResults').innerHTML = html;
+}
+ 
+// ─── TABLE ───
+function renderTable() {
+  const B=brands[activeBrand]; if(!B)return;
+  const search=(document.getElementById('tableSearch').value||'').toLowerCase();
+  const qf=document.getElementById('tableFilter').value;
+  const tf=document.getElementById('tierFilter').value;
+  const B_periods=B.periods;
+ 
+  const sf = document.getElementById('scenarioFilter')?.value || 'all';
+  let rows = B.masterRows.filter(r => {
+    if(search && !r.ASIN.toLowerCase().includes(search)) return false;
+    if(qf !== 'all' && r.Quadrant !== qf) return false;
+    if(sf !== 'all' && r.Provisional_Scenario !== sf) return false;
+    if(tf !== 'all' && r.Pareto_Tier !== tf) return false;
+    return true;
+  });
+ 
+  // Sort — band columns sort by band severity, not alpha
+  const bandRank = {'Critical':3,'Concerning':2,'Trivial':1,'N/A':0};
+  rows=[...rows].sort((a,b)=>{
+    let av=a[sortCol]??0, bv=b[sortCol]??0;
+    if(['worstSessions','worstCVR','worstRevenue'].includes(sortCol)) {
+      av = bandRank[av] ?? 0; bv = bandRank[bv] ?? 0;
+    } else if(typeof av==='string') {
+      av=av.toLowerCase();
+      if(typeof bv==='string') bv=bv.toLowerCase();
+    }
+    return sortDir==='asc' ? (av>bv?1:-1) : (av<bv?1:-1);
+  });
+ 
+  document.getElementById('tableCount').textContent=`${rows.length} ASINs`;
+ 
+  const qClass={'Scale & Defend (Hero ASIN)':'sd','Fix Execution (Under-optimized)':'fe','Reposition (Structural Weakness)':'rp','Deprioritize (Deadweight)':'dp'};
+  const qShort={'Scale & Defend (Hero ASIN)':'Scale & Defend','Fix Execution (Under-optimized)':'Fix Execution','Reposition (Structural Weakness)':'Reposition','Deprioritize (Deadweight)':'Deprioritize'};
+ 
+  // Build headers
+  const cols = ['ASIN','Pareto_Tier','Provisional_Scenario','Sales_Upside','Revenue_Total','worstSessions','worstCVR','worstRevenue','Inflection_Month','Quadrant','CVR_Avg','Sessions_Total'];
+  const colLabels = {
+    ASIN:'ASIN', Pareto_Tier:'TIER', Provisional_Scenario:'PROVISIONAL SCENARIO',
+    Sales_Upside:'UPSIDE ($)', Revenue_Total:'REVENUE',
+    worstSessions:'S BAND', worstCVR:'C BAND', worstRevenue:'R BAND',
+    Inflection_Month:'INFLECTION', Quadrant:'QUADRANT', CVR_Avg:'AVG CVR', Sessions_Total:'SESSIONS'
+  };
+ 
+  // Add scenario cols
+  const pairKeys = [];
+  for(let i=1;i<B_periods.length;i++) pairKeys.push(`${B_periods[i-1].label}→${B_periods[i].label}`);
+ 
+  let thead = `<tr>${cols.map(c=>`<th onclick="sortTable('${c}')">${colLabels[c]}<span class="sort-arrow ${sortCol===c?sortDir:''}${sortCol===c?' active':''}"></span></th>`).join('')}`;
+  pairKeys.forEach(k => { thead += `<th style="font-size:10px;">${k}</th>`; });
+  thead += `</tr>`;
+  document.getElementById('tableHead').innerHTML = thead;
+ 
+  let tbody = '';
+  rows.forEach(r => {
+    const scM = scMeta(r.Provisional_Scenario);
+    tbody += `<tr>
+      <td class="asin-code">${r.ASIN}</td>
+      <td class="${r.Pareto_Tier==='High Impact'?'tier-hi':'tier-lo'}">${r.Pareto_Tier}</td>
+      <td><span class="sc-badge ${scM.cls}">${r.Provisional_Scenario}</span> <span style="font-size:10px;color:var(--text3);">· ${r.Pass2_Tag}</span></td>
+      <td style="font-family:'DM Mono',monospace;font-size:11px;">$${(r.Sales_Upside||0).toLocaleString('en-US',{maximumFractionDigits:0})}</td>
+      <td style="font-family:'DM Mono',monospace;font-size:11px;">$${r.Revenue_Total.toLocaleString('en-US',{maximumFractionDigits:0})}</td>
+      <td>${bandBadge(r.worstSessions)}</td>
+      <td>${bandBadge(r.worstCVR)}</td>
+      <td>${bandBadge(r.worstRevenue)}</td>
+      <td style="font-size:11px;color:var(--text2);">${r.Inflection_Month||'—'}${r.Inflection_Metric && r.Inflection_Metric!=='—' ? ` · ${r.Inflection_Metric}` : ''}</td>
+      <td><span class="q-badge ${qClass[r.Quadrant]}">${qShort[r.Quadrant]}</span></td>
+      <td>${r.CVR_Avg.toFixed(2)}%</td>
+      <td>${r.Sessions_Total.toLocaleString()}</td>`;
+    pairKeys.forEach(k => {
+      const sc = r.scenarios[k] || '—';
+      const m = sc === '—' ? {cls:''} : scMeta(sc);
+      tbody += `<td><span class="sc-badge ${m.cls||''}" style="font-size:10px;">${sc}</span></td>`;
+    });
+    tbody += `</tr>`;
+  });
+  document.getElementById('tableBody').innerHTML = tbody || `<tr><td colspan="20" class="empty-state">No ASINs match your filters.</td></tr>`;
+}
+ 
+function sortTable(col) {
+  if(sortCol===col) sortDir=sortDir==='asc'?'desc':'asc';
+  else { sortCol=col; sortDir='desc'; }
+  renderTable();
+}
+ 
+// ─── TOOLTIP ───
+function showTooltip(e,r) {
+  const tt = document.getElementById('tooltip');
+  const pairKeys = Object.keys(r.scenarios);
+  const qClass = {'Scale & Defend (Hero ASIN)':'sd','Fix Execution (Under-optimized)':'fe','Reposition (Structural Weakness)':'rp','Deprioritize (Deadweight)':'dp'};
+ 
+  const scRows = pairKeys.map(k => {
+    const sc = r.scenarios[k];
+    const m = scMeta(sc);
+    return `<div class="tt-sc"><span class="sc-badge ${m.cls}" style="font-size:10px;">${k.split('→').map((s,i)=>`<span style="opacity:${i===0?0.6:1}">${s}</span>`).join('→')}: ${sc}</span></div>`;
+  }).join('');
+ 
+  const provM = scMeta(r.Provisional_Scenario);
+  const inflText = (r.Inflection_Month && r.Inflection_Month !== '—' && r.Inflection_Month !== 'None')
+    ? `${r.Inflection_Month}${r.Inflection_Metric && r.Inflection_Metric!=='—' ? ' / ' + r.Inflection_Metric : ''}`
+    : '—';
+ 
+  tt.innerHTML = `
+    <div class="tt-asin">${r.ASIN}</div>
+    <span class="sc-badge ${provM.cls}" style="font-size:11px;margin-bottom:8px;display:inline-block">${r.Provisional_Scenario} · ${r.Pass2_Tag}</span>
+    <div style="margin-top:4px;"><span class="q-badge ${qClass[r.Quadrant]}" style="font-size:11px;display:inline-block">${r.Quadrant}</span></div>
+    <div class="tt-div"></div>
+    <div class="tt-row"><span>Tier</span><span>${r.Pareto_Tier}</span></div>
+    <div class="tt-row"><span>Sales Upside</span><span>$${(r.Sales_Upside||0).toLocaleString('en-US',{maximumFractionDigits:0})}</span></div>
+    <div class="tt-row"><span>Revenue (total)</span><span>$${r.Revenue_Total.toLocaleString('en-US',{maximumFractionDigits:0})}</span></div>
+    <div class="tt-row"><span>Rev share</span><span>${r.Revenue_Share_Pct.toFixed(2)}%</span></div>
+    <div class="tt-row"><span>Sessions</span><span>${r.Sessions_Total.toLocaleString()}</span></div>
+    <div class="tt-row"><span>Avg CVR</span><span>${r.CVR_Avg.toFixed(2)}%</span></div>
+    <div class="tt-row"><span>Worst bands (S/C/R)</span><span>${bandBadge(r.worstSessions)} ${bandBadge(r.worstCVR)} ${bandBadge(r.worstRevenue)}</span></div>
+    <div class="tt-row"><span>Inflection</span><span>${inflText}</span></div>
+    <div class="tt-div"></div>
+    ${scRows}`;
+  tt.style.display = 'block';
+  const vw = window.innerWidth, vh = window.innerHeight;
+  let lx = e.clientX + 14, ly = e.clientY - 20;
+  if(lx + 290 > vw) lx = e.clientX - 294;
+  if(ly + 360 > vh) ly = e.clientY - 364;
+  tt.style.left = lx + 'px'; tt.style.top = ly + 'px';
+}
+function hideTooltip(){document.getElementById('tooltip').style.display='none';}
+ 
+// ─── TABS ───
+function switchTab(name, el) {
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  document.querySelectorAll('.tab-content').forEach(t=>t.classList.remove('active'));
+  if(el) el.classList.add('active');
+  document.getElementById(`tab-${name}`).classList.add('active');
+  if(name==='table') renderTable();
+}
+ 
+// ─── BRAND CHIPS ───
+function updateBrandChips() {
+  const wrap=document.getElementById('brandChips');
+  wrap.innerHTML='';
+  Object.entries(brands).forEach(([key,B])=>{
+    const chip=document.createElement('div');
+    chip.className='brand-chip'+(key===activeBrand?' active':'');
+    chip.textContent=B.name+(B.evalLabel?` · ${B.evalLabel}`:'');
+    chip.onclick=()=>{ activeBrand=key; updateBrandChips(); renderAnalysis(key); };
+    wrap.appendChild(chip);
+  });
+}
+ 
+// ─── EXPORT ───
+function exportCSV() {
+  const B = brands[activeBrand]; if(!B) return;
+  const pairKeys = Object.keys(B.masterRows[0]?.scenarios || {});
+  const headers = [
+    'ASIN','Parent','Title',
+    'Pareto_Tier','Provisional_Scenario','Pass2_Tag','Sales_Upside',
+    'Worst_Sessions_Band','Worst_CVR_Band','Worst_Revenue_Band',
+    'Inflection_Month','Inflection_Metric',
+    'Quadrant','Revenue_Total','CVR_Avg','Sessions_Total','Units_Total',
+    'Revenue_Share_Pct','Pareto_Cumulative_Pct',
+    'Demand_High','Execution_High',
+    ...pairKeys.flatMap(k => [`Sessions_${k}`,`CVR_${k}`,`Revenue_${k}`,`SBand_${k}`,`CBand_${k}`,`RBand_${k}`,`Scenario_${k}`]),
+  ];
+  const rows = B.masterRows.map(r => [
+    r.ASIN, r.Parent, r.Title,
+    r.Pareto_Tier, r.Provisional_Scenario, r.Pass2_Tag, (r.Sales_Upside||0).toFixed(2),
+    r.worstSessions, r.worstCVR, r.worstRevenue,
+    r.Inflection_Month, r.Inflection_Metric,
+    r.Quadrant, r.Revenue_Total.toFixed(2), r.CVR_Avg.toFixed(2), r.Sessions_Total, r.Units_Total,
+    r.Revenue_Share_Pct.toFixed(2), r.Pareto_Cumulative_Pct != null ? r.Pareto_Cumulative_Pct.toFixed(1) : '',
+    r.Demand_High, r.Execution_High,
+    ...pairKeys.flatMap(k => [
+      r.sChgs[k]?.toFixed(1) ?? '', r.cChgs[k]?.toFixed(1) ?? '', r.rChgs[k]?.toFixed(1) ?? '',
+      r.sBands[k] || '', r.cBands[k] || '', r.rBands[k] || '',
+      r.scenarios[k] || ''
+    ]),
+  ]);
+  const csv = [headers, ...rows].map(r => r.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], {type:'text/csv'}));
+  a.download = `${B.name.replace(/\s+/g,'_')}_Pass1_Triage.csv`;
+  a.click();
+}
+ 
+// ─── HELPERS ───
+function fmt(v){return v==null?'—':(v>=0?'+':'')+v.toFixed(1)+'%';}
+function pctClass(v){return v==null?'pct-flat':v>5?'pct-up':v<-5?'pct-dn':'pct-flat';}
+</script>
+</body>
+</html>
